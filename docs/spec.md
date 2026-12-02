@@ -8,7 +8,15 @@
 
 ### 置き場所
 
-既定は `${CLAUDE_PLUGIN_DATA}/inbox.json`。環境変数 `INBOX_FILE` で変えられる。
+パスは、次の順で決める。
+
+1. `--file`
+2. 環境変数 `INBOX_FILE`
+3. `--data-dir` が指す `inbox.json`
+4. `${CLAUDE_PLUGIN_DATA}/inbox.json`
+5. `~/.local/state/work-inbox/inbox.json`
+
+Bash ツールで動くコマンドには `CLAUDE_PLUGIN_DATA` が渡らないため、スキルは本文の `${CLAUDE_PLUGIN_DATA}` を展開して `--data-dir` に渡す。フックには `CLAUDE_PLUGIN_DATA` が渡る。2つは同じパスになる（確認済み）。
 
 ### 形
 
@@ -129,7 +137,8 @@ Asana が読めなかった時は、一覧の代わりに、その理由（`asan
 |---|---|
 | なし | 3行を標準出力に出す |
 | `--all` | 区分ごとの一覧を出す |
-| `--file <path>` | 読むファイル（`INBOX_FILE` でも指定できる） |
+| `--file <path>` | 読むファイル |
+| `--data-dir <dir>` | `INBOX_FILE` が無い時の、`inbox.json` を置くディレクトリ |
 | `--hook` | SessionStart のフック用。`hookSpecificOutput.additionalContext` を含む JSON を出す。失敗しても終了コード 0 |
 
 ### `work-inbox-save`
@@ -138,28 +147,50 @@ Asana が読めなかった時は、一覧の代わりに、その理由（`asan
 
 | 引数 | 意味 |
 |---|---|
-| `--file <path>` | 書くファイル。スキルの本文から `${CLAUDE_PLUGIN_DATA}/inbox.json` を渡す |
+| `--file <path>`、`--data-dir <dir>` | `work-inbox-show` と同じ。パスの決め方も同じ |
 
 入力の形、検査、日付の変換は `docs/design.md` の「収集の設計」にある。
-入力の形の詳細（受け付けるキー、拒否する場合）は未定で、実装の段階で埋める。
+入力は、収集サブエージェントの最後のメッセージである。文章やコードブロックに囲まれていてもよく、最初の JSON オブジェクトを使う。
+
+| 入力 | 保存される `asana` |
+|---|---|
+| `complete` が `true`、`tasks` が正しい | `status: ok` と、変換した `tasks`（空でもよい） |
+| `complete` が `false` | `status: error`、`error` は入力の理由（200文字まで。無ければ `collection failed`） |
+| JSON として読めない | `status: error`、`error: could not parse the collector output` |
+| 上のどれでもない、またはタスクが1件でも形違い（`name` か `url` が空、`due_on` や `due_at` が日時として読めない） | `status: error`、`error: the collector output had an invalid shape` |
+
+- 一部のタスクだけを保存することはしない。形違いが1件でもあれば、全体を `error` にする
+- `due_on` があればそれを使い、無ければ `due_at` をローカルの日付に直して `due_on` に入れる。どちらも無ければ `null`
+- `collected_at` は、保存した時刻を `work-inbox-save` が付ける
+- 標準出力は `saved: asana=ok (<n> tasks)` か `saved: asana=error` だけで、タスクの名前と URL は出さない
+- 書けなかった時は、終了コード 1 と、理由を標準エラーに1行出す
+- 保存する `error` の文字列は、言語によらず英語である。一覧（`--all`）では、そのまま出す
 
 ## 収集サブエージェント（`inbox-collector`）
 
-- 使うツール（読み取りだけ）：`get_me`、`get_my_tasks`、`get_task`。名前の形は、実装の段階で確かめる
-- 拒否するツール：Asana の書き込み系すべて
-- 返す物：`docs/design.md` の「返す JSON」の形
-- 詳細な指示文（本文）は未定で、実装の段階で書く
+- ファイル：`agents/inbox-collector.md`。`model` は `haiku`、`maxTurns` は 20
+- 使うツール（読み取りだけ）：`mcp__claude_ai_Asana__get_me`、`mcp__claude_ai_Asana__get_my_tasks`、`mcp__claude_ai_Asana__get_task`。`tools` にこの3つだけを書く
+- 拒否するツール：Asana の書き込み系16個を `disallowedTools` に書く（`update_tasks`、`create_tasks`、`delete_task`、`add_comment`、`update_notifications` など）
+- `get_my_tasks` は、`completed_since=now`、`limit=100`、`opt_fields=name,due_on,due_at,permalink_url` で呼び、`next_page` のトークンを `offset` に渡して最後まで読む
+- 返す物：`docs/design.md` の「返す JSON」の形。最後のメッセージに JSON オブジェクトだけを返す
+- 必要なツールが無い時は、何も呼ばず `Asana tools not found` を理由にした `complete: false` を返す
 
 ## スキル（`inbox`）
 
 - 受ける依頼：「やることは？」「更新して」「全部見たい」「終わった」
-- 動きの手順は未定で、実装の段階で書く。守る決まりは、`docs/use-cases.md` の UC-2 から UC-7 と、`docs/requirements.md` の R-2、R-3、R-11、R-12
+- ファイル：`skills/inbox/SKILL.md`。`allowed-tools` は `work-inbox-show` と `work-inbox-save` の Bash だけ
+- 動き：3行を出す、一覧を出す、収集する（Agent ツールで `work-inbox:inbox-collector` を呼び、戻り値を `work-inbox-save` に渡し、`work-inbox-show` で3行を出す）、完了の候補を1行で出す
+- 開始時のフックの文脈から収集する時は、裏で実行し、ユーザーの依頼を続ける
+- サブエージェントの `tools` が解決できず Agent ツールが拒否した時は、再試行せず、`Asana tools not found` の `complete: false` を保存し、コネクタの接続が要ると1行で案内する
+- スキルは Asana のツールを自分では呼ばない。Asana へ書き込まない
 
 ## フック
 
 - イベント：`SessionStart`、`matcher` は `startup|clear`
 - コマンド：`${CLAUDE_PLUGIN_ROOT}/bin/work-inbox-show --hook`
-- 出す文脈の文面は未定で、実装の段階で書く。事実の記述にする
+- `additionalContext` は英語で、次の内容を持つ。状態（`fresh`、`stale`、`missing`、`broken`）、ユーザーが最初の応答で3行をそのまま見ることを望んでいること、3行そのもの
+- 状態が `fresh` でなく、`INBOX_AUTO_REFRESH` が `0` でない時は、3行を出したあとに、`work-inbox:inbox` スキルの収集の手順を裏で実行し、終わったら新しい3行を出すよう促す一文を足す
+- Asana が `error` の状態は、新しい（`fresh`）ものとして扱う。失敗のたびに自動で収集し直して、費用が出続けるのを避けるため。ユーザーは「更新して」で収集し直せる
 
 ## 設定
 
@@ -178,3 +209,26 @@ Asana が読めなかった時は、一覧の代わりに、その理由（`asan
 - 自分が担当者でない Asana のタスク（フォロワー、依頼元）は読まない
 - 区分の判定は `due_on` の日付だけで行い、時刻は見ない
 - 前提にする Asana のツールは、claude.ai のコネクタの物だけである
+
+## 確認した動き
+
+2026-12-02に、`claude -p` を `--plugin-dir` 付きで起動して確かめた。利用者の設定、インストール済みのプラグイン、marketplace は変えていない。
+Asana を読む試験は、読み取りのツールだけを使い、結果のファイルはリポジトリの外に置いた。
+
+| 項目 | 結果 |
+|---|---|
+| `claude plugin validate` | 通る。警告は、directory への提出に要る `README` と `LICENSE` と icon が無いことだけ（README は追加した。LICENSE は未決定） |
+| 同梱の名前 | スキルは `work-inbox:inbox`、エージェントは `work-inbox:inbox-collector` として読み込まれる |
+| コネクタのツール名 | `mcp__claude_ai_Asana__get_me` の形で合っている。エージェントの一覧にも、この名前のまま出る |
+| 同梱エージェントからコネクタを使えるか | 使える。`tools` に書いた3つのうち、`get_me` と `get_my_tasks` が許可の確認なしで呼ばれた |
+| スキルから同梱エージェントを呼べるか | 呼べる。Agent ツールに `subagent_type: work-inbox:inbox-collector` を渡す |
+| `tools` が解決できない時 | Agent ツールが「ツールが0個で起動することになるので拒否する」と返す。スキルはこれを、コネクタが無い場合として扱う |
+| `${CLAUDE_PLUGIN_DATA}` | スキルの本文で展開され、Bash のコマンドに入る。フックの環境変数と同じパスになる。`--plugin-dir` では、識別子は `work-inbox-inline` になる |
+| SessionStart の `additionalContext` | Claude の最初の応答に届き、3行がそのまま出た |
+| SessionStart の `systemMessage` | 確認できていない。`-p` では画面表示を見られないため。使っていない |
+| `bin/` | `work-inbox-show` と `work-inbox-save` が、素のコマンド名で Bash ツールから実行できた。実行権限は、zip を `--plugin-dir` に渡した場合も残った。`/plugin install` での実行権限は確かめていない（設定を変えるため） |
+| 開始時の自動更新 | 古い状態で起動すると、最初の応答で古い3行を出し、続けてスキルを呼び、裏で収集して、新しい3行を出した。最初の3行までは約7秒、更新が終わるまで約23秒 |
+| 収集 | 約50件を1ページで読めた。`get_me`、`get_my_tasks`（1回）、保存、表示で、全体は約50秒、費用は約0.24ドル（`haiku` のサブエージェントと、呼び出し元の会話の合計） |
+| コネクタが無い時 | `--strict-mcp-config` で Asana を外して起動し、「Asanaが読めなかった」の3行と、コネクタの接続が要るという案内が出た。状態ファイルには `Asana tools not found` が保存された |
+
+収集の約0.24ドルと50秒は、呼び出し元のモデルも含む1回の実測で、ばらつく。

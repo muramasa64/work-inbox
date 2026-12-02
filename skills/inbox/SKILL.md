@@ -38,7 +38,13 @@ When the user asks to see everything, run `work-inbox-show --data-dir "${CLAUDE_
    The command validates the message and writes the file. It prints only counts.
 3. Run `work-inbox-show --data-dir "${CLAUDE_PLUGIN_DATA}"` and output the new three lines as printed.
 
-If the data file says Asana could not be read and the reason is `Asana tools not found`, add one line in the user's language: the Asana connector (claude.ai) must be connected for this plugin to work. Do not show an empty list as if there were no tasks.
+If the Agent call is refused because the subagent's tools are not available (the Asana connector is not connected), do not retry. Save this message instead, with the same save command, so the state is recorded as an Asana read failure:
+
+```
+{"complete": false, "error": "Asana tools not found"}
+```
+
+Then show the three lines, and add one line in the user's language: the Asana connector (claude.ai) must be connected for this plugin to work, and the user can ask for a refresh after connecting it. The same line applies whenever the saved reason is `Asana tools not found`. Do not show an empty list as if there were no tasks.
 
 ## The user says a task is done
 

@@ -70,10 +70,10 @@
 | `bin/` | プラグインが有効な間、Bash ツールの PATH に入る。実行権限は自分で付ける（`chmod +x`）。利用者の PATH の後ろに入るので、同名の既存コマンドは上書きしない | `plugins/components.md` |
 | ローカルでの試験 | `claude --plugin-dir <path>`（複数指定可）。編集後は `/reload-plugins`。検査は `claude plugin validate <path>` | `plugins/create.md`、`plugins/cli-reference.md` |
 
-### 未確認のこと
+### 公式ドキュメントでは確認できなかったこと
 
 次は、公式ドキュメントの範囲では確認できなかった。
-実装の段階で、`--plugin-dir` を使って実際に動かして確かめる（「実装の段階で確かめること」を参照）。
+実装の段階で `--plugin-dir` を使って動かして確かめ、結果は「確認した動き」に書いた。
 
 - claude.ai のコネクタ（Asana など）のツール名が `mcp__claude_ai_<名前>__<ツール>` の形であること。ドキュメントに規則の記述は無い。この形は、今回のセッションに実際に見えているツール一覧と、元の収集手順書から取った
 - プラグイン同梱のエージェントの `tools` に、コネクタのツールを書いて使えるか
@@ -195,7 +195,7 @@ Herdr のような外部の起動手段は使わない。
 `work-inbox-save` は次を行う。
 
 1. 戻り値から JSON を取り出す（コードブロックで囲まれていても受ける）
-2. 形を検査する。壊れていれば、`asana.status` を `error`、理由を「収集結果を読めなかった」として書く
+2. 形を検査する。壊れていれば、`asana.status` を `error`、理由を `could not parse the collector output` などの英語の短い文として書く
 3. `due_at` だけのタスクは、実行したマシンのローカルの日付に直して `due_on` に入れる
 4. `version` と `collected_at`（実行時の時刻、タイムゾーン付き）を付ける
 5. 一時ファイルに書き、置き換える
@@ -328,17 +328,11 @@ B は、前回の結果を即座に出すので待ち時間が増えず、古い
 Asana の「inbox」との紛らわしさは、スキルの説明文で「Asana の My Tasks の振り分けとは別物」と書けば足りる。
 スキルは自然な言い方でも呼ばれる（「やることは？」と聞けばよい）ので、呼び出し名の長さはあまり問題にならない。
 
-## 実装の段階で確かめること
+## 実装の段階で確かめたこと
 
-`--plugin-dir` を使い、全体の設定を変えずに確かめる。
-
-1. `claude plugin validate` が、警告なしで通るか
-2. 状態ファイルの置き場所として、`${CLAUDE_PLUGIN_DATA}` が `--plugin-dir` の起動でも使えるか。使えなければ、`INBOX_FILE` を既定の代替にする
-3. Asana コネクタのツール名の形と、プラグイン同梱のサブエージェントの `tools` から、それを使えるか。使えなければ、`tools` を省略して継承させ、`disallowedTools` と本文の指示だけで読み取り専用を守る形に落とす。その場合は、守りが弱くなることを README に書く
-4. スキルの本文から、`work-inbox:inbox-collector` を名前で呼べるか。呼べなければ、`context: fork` と `disallowed-tools` を持つ別のスキルで代替する
-5. SessionStart の `systemMessage` が画面に出るか。`additionalContext` に入れた3行を、Claude が最初の応答で実際に出すか
-6. `bin/` の実行権限が、インストール後も残るか
-7. 収集の時間と費用の実測。`haiku` で十分か
+確かめる項目と結果は、`docs/spec.md` の「確認した動き」にある。
+確かめられなかった物は、SessionStart の `systemMessage` の画面表示と、`/plugin install` した場合の `bin/` の実行権限である。
+どちらも、動作に必要な物ではない。3行は `additionalContext` を通して Claude が出し、実行権限は zip 経由で残ることを確かめた。
 
 ## 決定
 
