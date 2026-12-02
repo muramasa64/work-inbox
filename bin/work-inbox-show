@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""状態ファイルを読み、やることの3行を出す（--all で区分ごとの一覧、--hook で SessionStart のフック用）。
+
+終了コード: 0 = 通常、2 = 収集が要る（ファイルが無い、壊れている、古い）。--hook は常に 0。
+仕様は docs/spec.md。
+"""
+
+import argparse
+import json
+import os
+import sys
+from datetime import datetime
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "lib"))
+
+from work_inbox import lines, store  # noqa: E402
+
+
+def stale_after():
+    try:
+        return int(os.environ.get("INBOX_STALE_AFTER", lines.DEFAULT_STALE_AFTER))
+    except ValueError:
+        return lines.DEFAULT_STALE_AFTER
+
+
+def hook_context(out, state, auto_refresh):
+    parts = [
+        "work-inbox plugin: the user's work to-do summary, computed from the last collection "
+        "(state: %s). The user expects these three lines, verbatim, at the start of the first reply:" % state,
+        "\n".join(out),
+    ]
+    if state != "fresh" and auto_refresh:
+        parts.append(
+            "The data needs a refresh (state: %s). After showing the lines, follow the refresh "
+            "procedure of the work-inbox:inbox skill in the background, then show the updated lines." % state
+        )
+    return "\n".join(parts)
+
+
+def run_hook(path, lang):
+    now = datetime.now().astimezone()
+    data = store.read_inbox(path)
+    limit = stale_after()
+    out, _ = lines.summarize(data, now.date(), now, limit, lang)
+    state = lines.status(data, now, limit)
+    auto = os.environ.get("INBOX_AUTO_REFRESH", "1") != "0"
+    payload = {
+        "hookSpecificOutput": {
+            "hookEventName": "SessionStart",
+            "additionalContext": hook_context(out, state, auto),
+        }
+    }
+    print(json.dumps(payload, ensure_ascii=False))
+    return 0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--file", default=None)
+    ap.add_argument("--all", action="store_true", help="区分ごとに全件を出す")
+    ap.add_argument("--hook", action="store_true", help="SessionStart のフック用の JSON を出す")
+    args = ap.parse_args(argv)
+
+    path = os.path.expanduser(args.file or store.default_path())
+    lang = os.environ.get("INBOX_LANG")
+
+    if args.hook:
+        try:
+            return run_hook(path, lang)
+        except Exception:
+            return 0
+
+    now = datetime.now().astimezone()
+    data = store.read_inbox(path)
+    out, needs_collect = lines.summarize(data, now.date(), now, stale_after(), lang)
+    if args.all:
+        out = lines.listing(data, now.date(), lang)
+    print("\n".join(out))
+    return 2 if needs_collect else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
