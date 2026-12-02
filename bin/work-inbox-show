@@ -57,11 +57,12 @@ def run_hook(path, lang):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", default=None)
+    ap.add_argument("--data-dir", default=None, help="INBOX_FILE が無い時の、inbox.json を置くディレクトリ")
     ap.add_argument("--all", action="store_true", help="区分ごとに全件を出す")
     ap.add_argument("--hook", action="store_true", help="SessionStart のフック用の JSON を出す")
     args = ap.parse_args(argv)
 
-    path = os.path.expanduser(args.file or store.default_path())
+    path = os.path.expanduser(args.file or store.default_path(data_dir=args.data_dir))
     lang = os.environ.get("INBOX_LANG")
 
     if args.hook:

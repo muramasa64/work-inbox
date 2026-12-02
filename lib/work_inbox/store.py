@@ -13,12 +13,14 @@ UNPARSABLE_ERROR = "could not parse the collector output"
 INVALID_ERROR = "the collector output had an invalid shape"
 
 
-def default_path(env=None):
+def default_path(env=None, data_dir=None):
+    """INBOX_FILE、data_dir、CLAUDE_PLUGIN_DATA、既定の場所の順に、状態ファイルのパスを決める。"""
     env = os.environ if env is None else env
     if env.get("INBOX_FILE"):
         return env["INBOX_FILE"]
-    if env.get("CLAUDE_PLUGIN_DATA"):
-        return os.path.join(env["CLAUDE_PLUGIN_DATA"], "inbox.json")
+    data_dir = data_dir or env.get("CLAUDE_PLUGIN_DATA")
+    if data_dir:
+        return os.path.join(data_dir, "inbox.json")
     return os.path.expanduser("~/.local/state/work-inbox/inbox.json")
 
 

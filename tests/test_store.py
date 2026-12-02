@@ -139,6 +139,13 @@ class DefaultPath(unittest.TestCase):
         self.assertEqual(
             store.default_path({"CLAUDE_PLUGIN_DATA": "/d"}), "/d/inbox.json"
         )
+        self.assertEqual(
+            store.default_path({"INBOX_FILE": "/x/a.json"}, data_dir="/e"), "/x/a.json"
+        )
+        self.assertEqual(
+            store.default_path({"CLAUDE_PLUGIN_DATA": "/d"}, data_dir="/e"),
+            "/e/inbox.json",
+        )
         self.assertTrue(
             store.default_path({}).endswith(".local/state/work-inbox/inbox.json")
         )

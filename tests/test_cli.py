@@ -96,6 +96,17 @@ class Show(Base):
         self.assertEqual(run(SHOW, env={"CLAUDE_PLUGIN_DATA": self.dir.name}).returncode, 0)
 
 
+class DataDir(Base):
+    def test_data_dir_option_for_show_and_save(self):
+        payload = json.dumps({"complete": True, "tasks": []})
+        r = run(SAVE, "--data-dir", self.dir.name, stdin=payload)
+        self.assertEqual(r.returncode, 0)
+        self.assertTrue(os.path.exists(self.path))
+        r = run(SHOW, "--data-dir", self.dir.name)
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual(r.stdout.splitlines()[0], "次の1件：なし")
+
+
 class Hook(Base):
     def hook(self, env=None):
         r = run(SHOW, "--hook", "--file", self.path, env=env)

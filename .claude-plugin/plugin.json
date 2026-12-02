@@ -1,0 +1,6 @@
+{
+  "name": "work-inbox",
+  "version": "0.1.0",
+  "description": "Shows your next work task and what is left, in three lines, from your open Asana tasks. Read-only.",
+  "keywords": ["asana", "tasks", "todo", "inbox"]
+}

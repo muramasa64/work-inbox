@@ -18,9 +18,10 @@ from work_inbox import store  # noqa: E402
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--file", default=None)
+    ap.add_argument("--data-dir", default=None, help="INBOX_FILE が無い時の、inbox.json を置くディレクトリ")
     args = ap.parse_args(argv)
 
-    path = os.path.expanduser(args.file or store.default_path())
+    path = os.path.expanduser(args.file or store.default_path(data_dir=args.data_dir))
     now = datetime.now().astimezone()
     data = store.build_inbox(sys.stdin.read(), now, now.tzinfo)
     try:
