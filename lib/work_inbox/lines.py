@@ -158,3 +158,14 @@ def listing(data, today, lang=None):
                 ]
     lines.append(m["footer"])
     return lines
+
+
+def status(data, now, stale_after=DEFAULT_STALE_AFTER):
+    """状態ファイルの状態を返す。missing、broken、stale、fresh のどれか。"""
+    if data is None:
+        return "missing"
+    collected = collected_at(data)
+    if collected is None:
+        return "broken"
+    age = max((now - collected).total_seconds(), 0)
+    return "stale" if age > stale_after else "fresh"
