@@ -1,8 +1,8 @@
 # 仕様
 
-プラグイン `work-inbox`（仮称）の仕様である。
+プラグイン `work-inbox` の仕様である。
 設計は `docs/design.md`、ユースケースは `docs/use-cases.md`、要件は `docs/requirements.md` にある。
-この文書は骨組みで、元の仕組みから引き継ぐ決まりと、設計で決まった所までを書く。「未定」の節は、実装の段階で埋める。
+元の仕組みから引き継ぐ決まりと、設計で決まった所を書く。
 
 ## 状態ファイル（inbox.json）
 
@@ -67,7 +67,34 @@ Slack の To-Do は Slack で見てください
 - 期限の表記：`期限切れ <日数>日`、`今日`、`<月>/<日>`（先の予定）、`期限なし`
 - 2行目は、次の1件を除いた残りの件数。件数が 0 の区分は省く。残りが無い時は `残り 0件`
 - Asana の `tasks` が空の時は、1行目を `次の1件：なし`、2行目を `残り 0件` とする
-- 言語の切り替えと、文言の持ち方は未定（`docs/design.md` の決めること 3）
+- 文言は `lib/work_inbox/messages.py` の辞書にあり、言語は `INBOX_LANG`（`ja` か `en`）で選ぶ。上は日本語の文言で、英語の文言は「文言の辞書」の節にある
+
+## 文言の辞書
+
+英語（`en`）の文言は次のとおり。日本語は、この文書の各節に書いた文言である。
+
+```
+Next: <name> (<due>) <URL>
+Remaining <n> (overdue <a>, today <b>, later <c>, no due date <d>)
+Check your Slack To-Dos in Slack
+```
+
+| 日本語 | 英語 |
+|---|---|
+| `期限切れ <日数>日` | `overdue <days>d` |
+| `今日` | `today` |
+| `<月>/<日>` | `<month>/<day>` |
+| `期限なし` | `no due date` |
+| `次の1件：なし` / `残り 0件` | `Next: none` / `Remaining 0` |
+| `次の1件：Asanaが読めなかった` / `残り：不明` | `Next: could not read Asana` / `Remaining: unknown` |
+| `次の1件：未収集（inbox.json が無い）` | `Next: not collected yet (no inbox.json)` |
+| `次の1件：読めない（inbox.json が壊れている）` | `Next: unreadable (inbox.json is broken)` |
+| `（古い：収集は<n>時間前）` | `(stale: collected <n>h ago) ` |
+| 一覧の見出し：`期限切れ`、`今日`、`先の予定`、`期限なし` | `Overdue`、`Today`、`Later`、`No due date` |
+| `Asanaが読めなかった：<理由>` | `Could not read Asana: <reason>` |
+
+2行目の区分名は、英語では `overdue`、`today`、`later`、`no due date` である。
+言語によらず、`asana.error` の理由は、保存された文字列をそのまま出す。
 
 ## 一覧の形式（`--all`）
 
@@ -130,7 +157,7 @@ Asana が読めなかった時は、一覧の代わりに、その理由（`asan
 
 ## フック
 
-- イベント：`SessionStart`、`matcher` は `startup|clear`（決定待ち：開始時の動き）
+- イベント：`SessionStart`、`matcher` は `startup|clear`
 - コマンド：`${CLAUDE_PLUGIN_ROOT}/bin/work-inbox-show --hook`
 - 出す文脈の文面は未定で、実装の段階で書く。事実の記述にする
 
@@ -140,9 +167,10 @@ Asana が読めなかった時は、一覧の代わりに、その理由（`asan
 |---|---|---|
 | `INBOX_FILE` | `${CLAUDE_PLUGIN_DATA}/inbox.json` | 状態ファイルのパス |
 | `INBOX_STALE_AFTER` | 21600 | 収集が古いと見なすまでの秒数 |
-| `INBOX_LANG` | `ja` | 出力の言語（決定待ち） |
+| `INBOX_LANG` | `ja` | 出力の言語。`ja` か `en`。それ以外は `ja` |
+| `INBOX_AUTO_REFRESH` | `1` | `0` にすると、フックは更新を促す文を足さない |
 
-自動更新の切り替えの持ち方（環境変数かプラグインの設定項目か）は未定である。
+環境変数は、利用者の `settings.json` の `env` で設定できる。
 
 ## 既知の限界
 

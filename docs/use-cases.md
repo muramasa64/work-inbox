@@ -1,8 +1,7 @@
 # ユースケース
 
-プラグイン `work-inbox`（仮称、名前は `docs/design.md` で決める）のユースケースである。
+プラグイン `work-inbox`のユースケースである。
 設計は `docs/design.md`、要件は `docs/requirements.md`、仕様は `docs/spec.md` にある。
-この文書は骨組みで、実装の段階で、動かして分かったことを足す。
 
 仕事のやること（Asana の自分担当の未完了）を、Claude Code のセッションで3行で出す。
 出す3行の例を示す。例のタスク名と URL は架空の物である。
